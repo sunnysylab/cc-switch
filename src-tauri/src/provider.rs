@@ -238,6 +238,48 @@ pub struct ClaudeDesktopModelRoute {
     pub supports_1m: Option<bool>,
 }
 
+/// Claude Code 模型级路由配置（按模型类型选择目标供应商）
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ClaudeModelRouting {
+    /// 默认路由供应商（未命中具体模型类型时使用）
+    #[serde(rename = "defaultProviderId", skip_serializing_if = "Option::is_none")]
+    pub default_provider_id: Option<String>,
+    /// Haiku 路由供应商
+    #[serde(rename = "haikuProviderId", skip_serializing_if = "Option::is_none")]
+    pub haiku_provider_id: Option<String>,
+    /// Sonnet 路由供应商
+    #[serde(rename = "sonnetProviderId", skip_serializing_if = "Option::is_none")]
+    pub sonnet_provider_id: Option<String>,
+    /// Opus 路由供应商
+    #[serde(rename = "opusProviderId", skip_serializing_if = "Option::is_none")]
+    pub opus_provider_id: Option<String>,
+}
+
+impl ClaudeModelRouting {
+    pub fn resolve_provider_id(&self, model: &str) -> Option<&str> {
+        let model_lower = model.to_lowercase();
+        // 仅对 claude 系列模型进行路由；非 claude 模型名透传、不路由
+        if !model_lower.contains("claude") {
+            return None;
+        }
+        if model_lower.contains("haiku") {
+            if let Some(target) = self.haiku_provider_id.as_deref() {
+                return Some(target);
+            }
+        } else if model_lower.contains("sonnet") {
+            if let Some(target) = self.sonnet_provider_id.as_deref() {
+                return Some(target);
+            }
+        } else if model_lower.contains("opus") {
+            if let Some(target) = self.opus_provider_id.as_deref() {
+                return Some(target);
+            }
+        }
+        // claude 模型未命中特定 tier → fallback 到 default
+        self.default_provider_id.as_deref()
+    }
+}
+
 /// 供应商元数据
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ProviderMeta {
@@ -296,6 +338,9 @@ pub struct ProviderMeta {
     /// - "openai_responses": OpenAI Responses API 格式，需要转换
     #[serde(rename = "apiFormat", skip_serializing_if = "Option::is_none")]
     pub api_format: Option<String>,
+    /// Claude 模型级供应商路由（仅 Claude 供应商使用）
+    #[serde(rename = "claudeModelRouting", skip_serializing_if = "Option::is_none")]
+    pub claude_model_routing: Option<ClaudeModelRouting>,
     /// 通用认证绑定（provider_config / managed_account）
     ///
     /// 新代码应只写入该字段；githubAccountId 仅保留兼容读取。

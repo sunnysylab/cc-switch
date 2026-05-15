@@ -55,6 +55,11 @@ impl ModelMapping {
     pub fn map_model(&self, original_model: &str) -> String {
         let model_lower = original_model.to_lowercase();
 
+        // 仅对 claude 系列模型匹配 tier，非 claude 模型直接透传
+        if !model_lower.contains("claude") {
+            return original_model.to_string();
+        }
+
         // 1. 按模型类型匹配
         if model_lower.contains("haiku") {
             if let Some(ref m) = self.haiku_model {
@@ -253,9 +258,21 @@ mod tests {
     }
 
     #[test]
-    fn test_unknown_model_uses_default() {
+    fn test_non_claude_model_passes_through() {
+        // 非 claude 前缀的模型（用户自设模型 ID）应直接透传，不做映射
         let provider = create_provider_with_mapping();
-        let body = json!({"model": "some-unknown-model"});
+        let body = json!({"model": "kimi-k2.6"});
+        let (result, original, mapped) = apply_model_mapping(body, &provider);
+        assert_eq!(result["model"], "kimi-k2.6");
+        assert_eq!(original, Some("kimi-k2.6".to_string()));
+        assert!(mapped.is_none());
+    }
+
+    #[test]
+    fn test_unknown_claude_model_uses_default() {
+        // claude 前缀但未命中具体 tier 的模型，使用默认映射
+        let provider = create_provider_with_mapping();
+        let body = json!({"model": "claude-unknown-model"});
         let (result, _, mapped) = apply_model_mapping(body, &provider);
         assert_eq!(result["model"], "default-model");
         assert_eq!(mapped, Some("default-model".to_string()));
